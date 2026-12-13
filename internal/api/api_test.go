@@ -119,14 +119,20 @@ func TestCreateValidation(t *testing.T) {
 	}
 
 	var problem struct {
-		Errors map[string][]string `json:"errors"`
+		Errors []struct {
+			Detail string `json:"detail"`
+			Field  string `json:"field"`
+		} `json:"errors"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &problem); err != nil {
 		t.Fatalf("decode problem: %v", err)
 	}
-	if len(problem.Errors["name"]) == 0 {
-		t.Errorf("errors = %+v, want name validation error", problem.Errors)
+	for _, err := range problem.Errors {
+		if err.Field == "name" && err.Detail != "" {
+			return
+		}
 	}
+	t.Errorf("errors = %+v, want name validation error", problem.Errors)
 }
 
 func TestHealthEndpoints(t *testing.T) {
