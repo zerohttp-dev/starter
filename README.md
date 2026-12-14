@@ -1,6 +1,7 @@
 # zerohttp-starter
 
 [![CI](https://github.com/zerohttp-dev/starter/actions/workflows/test.yaml/badge.svg)](https://github.com/zerohttp-dev/starter/actions/workflows/test.yaml)
+[![Coverage Status](https://coveralls.io/repos/github/zerohttp-dev/starter/badge.svg?branch=master)](https://coveralls.io/github/zerohttp-dev/starter?branch=master)
 
 A minimal, production-shaped REST API starter built with [zerohttp](https://github.com/zerohttp-dev/zerohttp).
 
