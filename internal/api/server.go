@@ -97,7 +97,7 @@ func New(cfg config.Config, opts Options) (*zh.Server, error) {
 		case pp.Auth == nil:
 			app.Logger().Info("pprof enabled without authentication")
 		case cfg.Pprof.Password == "":
-			app.Logger().Info("pprof enabled with an auto-generated password; set pprof.password to control it",
+			app.Logger().Info("pprof enabled with an auto-generated password that is not logged; set pprof.username and pprof.password to use it",
 				"username", pp.Auth.Username)
 		default:
 			app.Logger().Info("pprof enabled", "username", pp.Auth.Username)
