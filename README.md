@@ -15,7 +15,7 @@ Use it as a template: keep the wiring, replace the widget domain with yours.
 - Prometheus metrics on a dedicated loopback listener
 - Optional OpenTelemetry tracing over OTLP/gRPC
 - Kubernetes-style `/livez`, `/readyz`, and `/startupz` probes
-- Optional `/debug/pprof` with basic auth and generated credentials in the logs
+- Optional `/debug/pprof` with basic auth credentials from configuration; generated passwords are not logged
 - Compression on by default; disable it when a proxy already compresses
 - Request bodies capped at 1 MiB by middleware
 - Graceful shutdown on SIGINT and SIGTERM
@@ -87,9 +87,17 @@ APP_SERVER_ADDR=127.0.0.1:8080 go run ./cmd/api --metrics-addr 127.0.0.1:9090
 | `APP_TRACER_ENDPOINT` / `--tracer-endpoint` | `localhost:4317` | OTLP/gRPC collector address |
 | `APP_TRACER_INSECURE` / `--tracer-insecure` | `false` | Disable TLS for the collector |
 | `APP_PPROF_ENABLED` / `--pprof-enabled` | `false` | Expose `/debug/pprof` |
+| `APP_PPROF_USERNAME` / `--pprof-username` | none | pprof basic auth username |
+| `APP_PPROF_PASSWORD` / `--pprof-password` | none | pprof basic auth password; generated passwords are not logged |
 
 Flags accept both `--flag value` and `--flag=value` forms; booleans are
 enabled with `--flag` and disabled with `--flag=false`.
+
+When pprof is enabled, basic auth is on by default. If `pprof.username` and
+`pprof.password` are unset, a random password is generated but never logged,
+so set both values (or `APP_PPROF_USERNAME` and `APP_PPROF_PASSWORD`) to
+access the endpoints. Keep the pprof routes on a trusted network in
+production.
 
 ## Endpoints
 

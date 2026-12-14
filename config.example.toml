@@ -30,3 +30,7 @@ insecure = false
 [pprof]
 # Runtime profiling. Disabled by default; basic auth is on when enabled.
 enabled = false
+# A password generated when these are unset is never logged. To use pprof,
+# set both values here or with APP_PPROF_USERNAME and APP_PPROF_PASSWORD.
+# username = "pprof"
+# password = "REPLACE_WITH_A_RANDOM_PASSWORD"
