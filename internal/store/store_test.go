@@ -44,6 +44,9 @@ func TestWidgetLifecycle(t *testing.T) {
 	if err := s.DeleteWidget(ctx, "missing"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("DeleteWidget missing = %v, want ErrNotFound", err)
 	}
+	if _, err := s.UpdateWidget(ctx, "missing", "name"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("UpdateWidget missing = %v, want ErrNotFound", err)
+	}
 }
 
 func TestListWidgetsOrderAndLimit(t *testing.T) {

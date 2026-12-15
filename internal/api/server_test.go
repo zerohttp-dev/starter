@@ -2,7 +2,9 @@ package api_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,6 +16,7 @@ import (
 
 	"go.zerohttp.dev/starter/internal/api"
 	"go.zerohttp.dev/starter/internal/config"
+	"go.zerohttp.dev/starter/internal/store"
 )
 
 func testConfig() config.Config {
@@ -136,4 +139,57 @@ func TestTracingFromOptions(t *testing.T) {
 	if len(spans) != 1 || spans[0] != "GET /api/widgets" {
 		t.Errorf("spans = %v, want [GET /api/widgets]", spans)
 	}
+}
+
+func TestPprofUsesGeneratedPassword(t *testing.T) {
+	cfg := testConfig()
+	cfg.Pprof.Enabled = true
+
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/debug/pprof/", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
+	w := zhtest.Serve(newServer(t, cfg, api.Options{}), req)
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("status without credentials = %d, want 401", w.Code)
+	}
+}
+
+func TestPprofUsesConfiguredCredentials(t *testing.T) {
+	cfg := testConfig()
+	cfg.Pprof.Enabled = true
+	cfg.Pprof.Username = "pprof"
+	cfg.Pprof.Password = "secret"
+	h := newServer(t, cfg, api.Options{})
+
+	unauthorized := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/debug/pprof/", nil)
+	unauthorized.RemoteAddr = "127.0.0.1:1234"
+	w := zhtest.Serve(h, unauthorized)
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("status without credentials = %d, want 401", w.Code)
+	}
+
+	authorized := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/debug/pprof/", nil)
+	authorized.RemoteAddr = "127.0.0.1:1234"
+	authorized.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte("pprof:secret")))
+	w = zhtest.Serve(h, authorized)
+	if w.Code != http.StatusOK {
+		t.Errorf("status with credentials = %d, want 200", w.Code)
+	}
+}
+
+func TestReadinessReportsStoreFailure(t *testing.T) {
+	h := newServer(t, testConfig(), api.Options{DataStore: unavailableStore{}})
+
+	w := serve(t, h, http.MethodGet, "/readyz", nil)
+	if w.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want 503", w.Code)
+	}
+}
+
+// unavailableStore fails readiness pings.
+type unavailableStore struct {
+	store.Store
+}
+
+func (unavailableStore) Ping(context.Context) error {
+	return errors.New("store unavailable")
 }
