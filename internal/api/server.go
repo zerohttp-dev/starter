@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -34,6 +35,10 @@ type Options struct {
 // New builds the application server. It returns an error if the OpenAPI
 // document cannot be collected from the registered routes.
 func New(cfg config.Config, opts Options) (*zh.Server, error) {
+	if cfg.Pprof.Enabled && (cfg.Pprof.Username == "") != (cfg.Pprof.Password == "") {
+		return nil, errors.New("api: pprof username and password must be set together")
+	}
+
 	metricsAddr := cfg.Metrics.Addr
 	if metricsAddr == "" {
 		metricsAddr = config.DefaultMetricsAddr

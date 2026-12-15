@@ -176,6 +176,30 @@ func TestPprofUsesConfiguredCredentials(t *testing.T) {
 	}
 }
 
+func TestNewRejectsIncompletePprofCredentials(t *testing.T) {
+	tests := []struct {
+		name     string
+		username string
+		password string
+	}{
+		{name: "username only", username: "pprof"},
+		{name: "password only", password: "secret"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := testConfig()
+			cfg.Pprof.Enabled = true
+			cfg.Pprof.Username = tc.username
+			cfg.Pprof.Password = tc.password
+
+			if _, err := api.New(cfg, api.Options{}); err == nil {
+				t.Fatal("api.New accepted incomplete pprof credentials")
+			}
+		})
+	}
+}
+
 func TestReadinessReportsStoreFailure(t *testing.T) {
 	h := newServer(t, testConfig(), api.Options{DataStore: unavailableStore{}})
 
