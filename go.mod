@@ -4,8 +4,8 @@ go 1.27.0
 
 require (
 	go.zerohttp.dev/config/v2 v2.0.0-rc.3
-	go.zerohttp.dev/contrib/middleware/tracer/otel/otlp/v2 v2.0.0-rc.5
-	go.zerohttp.dev/zerohttp/v2 v2.0.0-rc.4
+	go.zerohttp.dev/contrib/middleware/tracer/otel/otlp/v2 v2.0.0-rc.6
+	go.zerohttp.dev/zerohttp/v2 v2.0.0-rc.6
 )
 
 require (
