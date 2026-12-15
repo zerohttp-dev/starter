@@ -3,9 +3,9 @@ module go.zerohttp.dev/starter
 go 1.27.0
 
 require (
-	go.zerohttp.dev/config/v2 v2.0.0-rc.3
-	go.zerohttp.dev/contrib/middleware/tracer/otel/otlp/v2 v2.0.0-rc.6
-	go.zerohttp.dev/zerohttp/v2 v2.0.0-rc.6
+	go.zerohttp.dev/config/v2 v2.0.0
+	go.zerohttp.dev/contrib/middleware/tracer/otel/otlp/v2 v2.0.0
+	go.zerohttp.dev/zerohttp/v2 v2.0.0
 )
 
 require (
@@ -35,7 +35,7 @@ require (
 	go.opentelemetry.io/otel/trace v1.48.0 // indirect
 	go.opentelemetry.io/proto/otlp v1.12.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
-	go.zerohttp.dev/contrib/middleware/tracer/otel/v2 v2.0.0-rc.5 // indirect
+	go.zerohttp.dev/contrib/middleware/tracer/otel/v2 v2.0.0 // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
