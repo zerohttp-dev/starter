@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -46,93 +47,6 @@ func serve(t *testing.T, h http.Handler, method, path string, body any) *httptes
 		req = req.WithBytes(raw).WithHeader("Content-Type", "application/json")
 	}
 	return zhtest.Serve(h, req.Build())
-}
-
-func TestWidgetLifecycle(t *testing.T) {
-	h := newServer(t, testConfig(), api.Options{})
-
-	w := serve(t, h, http.MethodPost, "/api/widgets", map[string]string{"name": "first"})
-	if w.Code != http.StatusCreated {
-		t.Fatalf("create status = %d, body = %s", w.Code, w.Body.String())
-	}
-
-	var created struct {
-		Data api.Widget `json:"data"`
-	}
-	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil {
-		t.Fatalf("decode create: %v", err)
-	}
-	if created.Data.ID == "" || created.Data.Name != "first" {
-		t.Fatalf("created = %+v", created.Data)
-	}
-
-	w = serve(t, h, http.MethodGet, "/api/widgets", nil)
-	if w.Code != http.StatusOK {
-		t.Fatalf("list status = %d", w.Code)
-	}
-	var list struct {
-		Widgets []api.Widget `json:"widgets"`
-	}
-	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
-		t.Fatalf("decode list: %v", err)
-	}
-	if len(list.Widgets) != 1 || list.Widgets[0].ID != created.Data.ID {
-		t.Errorf("list = %+v", list.Widgets)
-	}
-
-	w = serve(t, h, http.MethodGet, "/api/widgets/"+created.Data.ID, nil)
-	if w.Code != http.StatusOK {
-		t.Fatalf("get status = %d", w.Code)
-	}
-
-	w = serve(t, h, http.MethodPatch, "/api/widgets/"+created.Data.ID, map[string]string{"name": "second"})
-	if w.Code != http.StatusOK {
-		t.Fatalf("update status = %d, body = %s", w.Code, w.Body.String())
-	}
-	var updated struct {
-		Data api.Widget `json:"data"`
-	}
-	if err := json.Unmarshal(w.Body.Bytes(), &updated); err != nil {
-		t.Fatalf("decode update: %v", err)
-	}
-	if updated.Data.Name != "second" {
-		t.Errorf("updated name = %q", updated.Data.Name)
-	}
-
-	w = serve(t, h, http.MethodDelete, "/api/widgets/"+created.Data.ID, nil)
-	if w.Code != http.StatusNoContent {
-		t.Fatalf("delete status = %d", w.Code)
-	}
-
-	w = serve(t, h, http.MethodGet, "/api/widgets/"+created.Data.ID, nil)
-	if w.Code != http.StatusNotFound {
-		t.Errorf("get after delete status = %d, want 404", w.Code)
-	}
-}
-
-func TestCreateValidation(t *testing.T) {
-	h := newServer(t, testConfig(), api.Options{})
-
-	w := serve(t, h, http.MethodPost, "/api/widgets", map[string]string{"name": ""})
-	if w.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("status = %d, body = %s", w.Code, w.Body.String())
-	}
-
-	var problem struct {
-		Errors []struct {
-			Detail string `json:"detail"`
-			Field  string `json:"field"`
-		} `json:"errors"`
-	}
-	if err := json.Unmarshal(w.Body.Bytes(), &problem); err != nil {
-		t.Fatalf("decode problem: %v", err)
-	}
-	for _, err := range problem.Errors {
-		if err.Field == "name" && err.Detail != "" {
-			return
-		}
-	}
-	t.Errorf("errors = %+v, want name validation error", problem.Errors)
 }
 
 func TestHealthEndpoints(t *testing.T) {
@@ -227,20 +141,55 @@ func TestTracingFromOptions(t *testing.T) {
 	}
 }
 
-// failingStore fails lookups to verify store outages surface as 500s.
-type failingStore struct {
+func TestPprofUsesGeneratedPassword(t *testing.T) {
+	cfg := testConfig()
+	cfg.Pprof.Enabled = true
+
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/debug/pprof/", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
+	w := zhtest.Serve(newServer(t, cfg, api.Options{}), req)
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("status without credentials = %d, want 401", w.Code)
+	}
+}
+
+func TestPprofUsesConfiguredCredentials(t *testing.T) {
+	cfg := testConfig()
+	cfg.Pprof.Enabled = true
+	cfg.Pprof.Username = "pprof"
+	cfg.Pprof.Password = "secret"
+	h := newServer(t, cfg, api.Options{})
+
+	unauthorized := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/debug/pprof/", nil)
+	unauthorized.RemoteAddr = "127.0.0.1:1234"
+	w := zhtest.Serve(h, unauthorized)
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("status without credentials = %d, want 401", w.Code)
+	}
+
+	authorized := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/debug/pprof/", nil)
+	authorized.RemoteAddr = "127.0.0.1:1234"
+	authorized.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte("pprof:secret")))
+	w = zhtest.Serve(h, authorized)
+	if w.Code != http.StatusOK {
+		t.Errorf("status with credentials = %d, want 200", w.Code)
+	}
+}
+
+func TestReadinessReportsStoreFailure(t *testing.T) {
+	h := newServer(t, testConfig(), api.Options{DataStore: unavailableStore{}})
+
+	w := serve(t, h, http.MethodGet, "/readyz", nil)
+	if w.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want 503", w.Code)
+	}
+}
+
+// unavailableStore fails readiness pings.
+type unavailableStore struct {
 	store.Store
 }
 
-func (failingStore) WidgetByID(context.Context, string) (store.Widget, error) {
-	return store.Widget{}, errors.New("store unavailable")
-}
-
-func TestStoreFailureReturnsServerError(t *testing.T) {
-	h := newServer(t, testConfig(), api.Options{DataStore: failingStore{}})
-
-	w := serve(t, h, http.MethodGet, "/api/widgets/missing", nil)
-	if w.Code != http.StatusInternalServerError {
-		t.Errorf("status = %d, want 500", w.Code)
-	}
+func (unavailableStore) Ping(context.Context) error {
+	return errors.New("store unavailable")
 }

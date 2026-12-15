@@ -1,4 +1,4 @@
-package api
+package handlers
 
 import (
 	"errors"
@@ -7,16 +7,22 @@ import (
 	zh "go.zerohttp.dev/zerohttp/v2"
 	"go.zerohttp.dev/zerohttp/v2/openapi"
 
+	"go.zerohttp.dev/starter/internal/models"
 	"go.zerohttp.dev/starter/internal/store"
 )
 
-// Handler serves the widget endpoints.
-type Handler struct {
+// WidgetHandler serves the widget endpoints.
+type WidgetHandler struct {
 	Store store.Store
 }
 
+// NewWidgetHandler returns a widget handler backed by store.
+func NewWidgetHandler(s store.Store) *WidgetHandler {
+	return &WidgetHandler{Store: s}
+}
+
 // List returns widgets.
-func (h *Handler) List(w http.ResponseWriter, r *http.Request, req *ListWidgetsRequest) (*WidgetListResponse, error) {
+func (h *WidgetHandler) List(w http.ResponseWriter, r *http.Request, req *models.WidgetsListRequest) (*models.WidgetsListResponse, error) {
 	limit := 0
 	if req.Limit != nil {
 		limit = *req.Limit
@@ -27,24 +33,25 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request, req *ListWidgetsR
 		return nil, err
 	}
 
-	out := make([]Widget, len(widgets))
+	out := make([]models.WidgetResponse, len(widgets))
 	for i, widget := range widgets {
-		out[i] = toWidget(widget)
+		out[i] = models.WidgetFromStore(widget).Response()
 	}
-	return &WidgetListResponse{Widgets: out}, nil
+	return &models.WidgetsListResponse{Widgets: out}, nil
 }
 
 // Create adds a widget.
-func (h *Handler) Create(w http.ResponseWriter, r *http.Request, req *CreateWidgetRequest) (*DataResponse[Widget], error) {
+func (h *WidgetHandler) Create(w http.ResponseWriter, r *http.Request, req *models.WidgetCreateRequest) (*models.WidgetResponse, error) {
 	widget, err := h.Store.CreateWidget(r.Context(), req.Name)
 	if err != nil {
 		return nil, err
 	}
-	return &DataResponse[Widget]{Data: toWidget(widget)}, nil
+	resp := models.WidgetFromStore(widget).Response()
+	return &resp, nil
 }
 
 // Get returns a single widget.
-func (h *Handler) Get(w http.ResponseWriter, r *http.Request, req *WidgetPathRequest) (*DataResponse[Widget], error) {
+func (h *WidgetHandler) Get(w http.ResponseWriter, r *http.Request, req *models.WidgetPathRequest) (*models.WidgetResponse, error) {
 	widget, err := h.Store.WidgetByID(r.Context(), req.ID)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -52,11 +59,12 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request, req *WidgetPathReq
 		}
 		return nil, err
 	}
-	return &DataResponse[Widget]{Data: toWidget(widget)}, nil
+	resp := models.WidgetFromStore(widget).Response()
+	return &resp, nil
 }
 
 // Update renames a widget.
-func (h *Handler) Update(w http.ResponseWriter, r *http.Request, req *UpdateWidgetRequest) (*DataResponse[Widget], error) {
+func (h *WidgetHandler) Update(w http.ResponseWriter, r *http.Request, req *models.WidgetUpdateRequest) (*models.WidgetResponse, error) {
 	if req.Name == nil {
 		return nil, zh.NewProblemDetail(http.StatusBadRequest, "Provide a name.")
 	}
@@ -68,11 +76,12 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request, req *UpdateWidg
 		}
 		return nil, err
 	}
-	return &DataResponse[Widget]{Data: toWidget(widget)}, nil
+	resp := models.WidgetFromStore(widget).Response()
+	return &resp, nil
 }
 
 // Delete removes a widget.
-func (h *Handler) Delete(w http.ResponseWriter, r *http.Request, req *WidgetPathRequest) (*openapi.NoContent, error) {
+func (h *WidgetHandler) Delete(w http.ResponseWriter, r *http.Request, req *models.WidgetPathRequest) (*openapi.NoContent, error) {
 	if err := h.Store.DeleteWidget(r.Context(), req.ID); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return nil, widgetNotFound()
@@ -83,8 +92,8 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request, req *WidgetPath
 }
 
 // RegisterRoutes registers the widget endpoints.
-func (h *Handler) RegisterRoutes(api zh.Router) {
-	api.GET("/api/widgets", openapi.Handler[ListWidgetsRequest, WidgetListResponse](
+func (h *WidgetHandler) RegisterRoutes(api zh.Router) {
+	api.GET("/api/widgets", openapi.Handler[models.WidgetsListRequest, models.WidgetsListResponse](
 		openapi.Endpoint{
 			OperationID: "listWidgets",
 			Summary:     "List widgets",
@@ -93,7 +102,7 @@ func (h *Handler) RegisterRoutes(api zh.Router) {
 		h.List,
 	))
 
-	api.POST("/api/widgets", openapi.Handler[CreateWidgetRequest, DataResponse[Widget]](
+	api.POST("/api/widgets", openapi.Handler[models.WidgetCreateRequest, models.WidgetResponse](
 		openapi.Endpoint{
 			OperationID: "createWidget",
 			Summary:     "Create a widget",
@@ -103,7 +112,7 @@ func (h *Handler) RegisterRoutes(api zh.Router) {
 		h.Create,
 	))
 
-	api.GET("/api/widgets/{id}", openapi.Handler[WidgetPathRequest, DataResponse[Widget]](
+	api.GET("/api/widgets/{id}", openapi.Handler[models.WidgetPathRequest, models.WidgetResponse](
 		openapi.Endpoint{
 			OperationID: "getWidget",
 			Summary:     "Get a widget",
@@ -112,7 +121,7 @@ func (h *Handler) RegisterRoutes(api zh.Router) {
 		h.Get,
 	))
 
-	api.PATCH("/api/widgets/{id}", openapi.Handler[UpdateWidgetRequest, DataResponse[Widget]](
+	api.PATCH("/api/widgets/{id}", openapi.Handler[models.WidgetUpdateRequest, models.WidgetResponse](
 		openapi.Endpoint{
 			OperationID: "updateWidget",
 			Summary:     "Rename a widget",
@@ -121,7 +130,7 @@ func (h *Handler) RegisterRoutes(api zh.Router) {
 		h.Update,
 	))
 
-	api.DELETE("/api/widgets/{id}", openapi.Handler[WidgetPathRequest, openapi.NoContent](
+	api.DELETE("/api/widgets/{id}", openapi.Handler[models.WidgetPathRequest, openapi.NoContent](
 		openapi.Endpoint{
 			OperationID: "deleteWidget",
 			Summary:     "Delete a widget",
@@ -129,15 +138,6 @@ func (h *Handler) RegisterRoutes(api zh.Router) {
 		},
 		h.Delete,
 	))
-}
-
-func toWidget(w store.Widget) Widget {
-	return Widget{
-		ID:        w.ID,
-		Name:      w.Name,
-		CreatedAt: w.CreatedAt,
-		UpdatedAt: w.UpdatedAt,
-	}
 }
 
 func widgetNotFound() error {
