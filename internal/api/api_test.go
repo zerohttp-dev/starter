@@ -15,6 +15,7 @@ import (
 
 	"go.zerohttp.dev/starter/internal/api"
 	"go.zerohttp.dev/starter/internal/config"
+	"go.zerohttp.dev/starter/internal/models"
 	"go.zerohttp.dev/starter/internal/store"
 )
 
@@ -56,14 +57,12 @@ func TestWidgetLifecycle(t *testing.T) {
 		t.Fatalf("create status = %d, body = %s", w.Code, w.Body.String())
 	}
 
-	var created struct {
-		Data api.Widget `json:"data"`
-	}
+	var created models.WidgetResponse
 	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil {
 		t.Fatalf("decode create: %v", err)
 	}
-	if created.Data.ID == "" || created.Data.Name != "first" {
-		t.Fatalf("created = %+v", created.Data)
+	if created.ID == "" || created.Name != "first" {
+		t.Fatalf("created = %+v", created)
 	}
 
 	w = serve(t, h, http.MethodGet, "/api/widgets", nil)
@@ -71,40 +70,38 @@ func TestWidgetLifecycle(t *testing.T) {
 		t.Fatalf("list status = %d", w.Code)
 	}
 	var list struct {
-		Widgets []api.Widget `json:"widgets"`
+		Widgets []models.WidgetResponse `json:"widgets"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
 		t.Fatalf("decode list: %v", err)
 	}
-	if len(list.Widgets) != 1 || list.Widgets[0].ID != created.Data.ID {
+	if len(list.Widgets) != 1 || list.Widgets[0].ID != created.ID {
 		t.Errorf("list = %+v", list.Widgets)
 	}
 
-	w = serve(t, h, http.MethodGet, "/api/widgets/"+created.Data.ID, nil)
+	w = serve(t, h, http.MethodGet, "/api/widgets/"+created.ID, nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("get status = %d", w.Code)
 	}
 
-	w = serve(t, h, http.MethodPatch, "/api/widgets/"+created.Data.ID, map[string]string{"name": "second"})
+	w = serve(t, h, http.MethodPatch, "/api/widgets/"+created.ID, map[string]string{"name": "second"})
 	if w.Code != http.StatusOK {
 		t.Fatalf("update status = %d, body = %s", w.Code, w.Body.String())
 	}
-	var updated struct {
-		Data api.Widget `json:"data"`
-	}
+	var updated models.WidgetResponse
 	if err := json.Unmarshal(w.Body.Bytes(), &updated); err != nil {
 		t.Fatalf("decode update: %v", err)
 	}
-	if updated.Data.Name != "second" {
-		t.Errorf("updated name = %q", updated.Data.Name)
+	if updated.Name != "second" {
+		t.Errorf("updated name = %q", updated.Name)
 	}
 
-	w = serve(t, h, http.MethodDelete, "/api/widgets/"+created.Data.ID, nil)
+	w = serve(t, h, http.MethodDelete, "/api/widgets/"+created.ID, nil)
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("delete status = %d", w.Code)
 	}
 
-	w = serve(t, h, http.MethodGet, "/api/widgets/"+created.Data.ID, nil)
+	w = serve(t, h, http.MethodGet, "/api/widgets/"+created.ID, nil)
 	if w.Code != http.StatusNotFound {
 		t.Errorf("get after delete status = %d, want 404", w.Code)
 	}

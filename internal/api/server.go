@@ -16,6 +16,7 @@ import (
 	"go.zerohttp.dev/zerohttp/v2/pprof"
 	"go.zerohttp.dev/zerohttp/v2/trace"
 
+	"go.zerohttp.dev/starter/internal/api/handlers"
 	"go.zerohttp.dev/starter/internal/config"
 	"go.zerohttp.dev/starter/internal/store"
 )
@@ -64,7 +65,7 @@ func New(cfg config.Config, opts Options) (*zh.Server, error) {
 	if data == nil {
 		data = store.NewMemory()
 	}
-	h := &Handler{Store: data}
+	h := handlers.NewWidgetHandler(data)
 	h.RegisterRoutes(app)
 
 	// Kubernetes-style probes. Readiness pings the data store so a rolling
@@ -104,7 +105,7 @@ func New(cfg config.Config, opts Options) (*zh.Server, error) {
 		}
 	}
 
-	doc, err := openapi.Collect(app, openapi.Config{
+	_, err := openapi.Collect(app, openapi.Config{
 		Info: openapi.Info{
 			Title:       config.AppName,
 			Description: "A minimal zerohttp API starter.",
@@ -116,11 +117,10 @@ func New(cfg config.Config, opts Options) (*zh.Server, error) {
 				Description: "Demo CRUD endpoints. Replace this domain with your own.",
 			},
 		},
+		ServeDocument: true,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("collect openapi: %w", err)
 	}
-	app.GET("/api/openapi.json", doc.Handler())
-
 	return app, nil
 }
