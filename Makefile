@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help dev workspace audit cover cover-html fmt lint pre-commit run test bench tidy update-deps docker-build docker-run
+.PHONY: help dev workspace audit cover cover-html fmt lint pre-commit run test bench tidy update-deps docker-build docker-run compose-up compose-down
 
 GOTESTSUM := go run gotest.tools/gotestsum@v1.13.0 -f testname -- ./... -race -count=1
 TESTFLAGS := -shuffle=on
@@ -39,6 +39,10 @@ help:
 	@echo "	build docker image"
 	@echo "make docker-run"
 	@echo "	run docker image"
+	@echo "make compose-up"
+	@echo "	run the starter and Jaeger with docker compose"
+	@echo "make compose-down"
+	@echo "	stop the compose stack"
 
 check-pre-commit:
 ifeq (, $(shell which pre-commit))
@@ -112,3 +116,9 @@ docker-build:
 
 docker-run:
 	docker run --name zerohttp-starter --rm -p 8080:8080 zerohttp-starter
+
+compose-up:
+	docker compose up --build
+
+compose-down:
+	docker compose down
