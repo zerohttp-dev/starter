@@ -26,17 +26,6 @@ Use it as a template: keep the wiring, replace the widget domain with yours.
 
 - Go 1.27+
 
-While zerohttp v2 is unreleased, the starter builds against local checkouts.
-Clone `zerohttp`, `config`, and `contrib` next to this repository and run:
-
-```shell
-make workspace
-```
-
-`make workspace` writes a local `go.work` that points at those checkouts. Set
-`ZEROHTTP_DIR`, `CONFIG_DIR`, and `CONTRIB_DIR` to use different locations.
-Once v2 is published, the workspace is no longer required.
-
 ## Quick start
 
 ```shell
