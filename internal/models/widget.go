@@ -8,10 +8,10 @@ import (
 
 // Widget is the internal representation of a widget.
 type Widget struct {
-	ID        string
-	Name      string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // WidgetResponse is the JSON response body for a widget.
@@ -60,10 +60,5 @@ func WidgetFromStore(w store.Widget) Widget {
 
 // Response converts the model to its JSON response body.
 func (w Widget) Response() WidgetResponse {
-	return WidgetResponse{
-		ID:        w.ID,
-		Name:      w.Name,
-		CreatedAt: w.CreatedAt,
-		UpdatedAt: w.UpdatedAt,
-	}
+	return WidgetResponse(w)
 }
