@@ -2,12 +2,14 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	zh "go.zerohttp.dev/zerohttp/v2"
+	"go.zerohttp.dev/zerohttp/v2/zhtest"
 
 	"go.zerohttp.dev/starter/internal/models"
 	"go.zerohttp.dev/starter/internal/store"
@@ -212,4 +214,114 @@ func (s failingStore) UpdateWidget(context.Context, string, string) (store.Widge
 
 func (s failingStore) DeleteWidget(context.Context, string) error {
 	return s.err
+}
+
+func TestWidgetHandlerHTTPLifecycle(t *testing.T) {
+	h := newWidgetTestServer(store.NewMemory())
+
+	w := serveJSON(t, h, http.MethodPost, "/api/widgets", map[string]string{"name": "first"})
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create status = %d, body = %s", w.Code, w.Body.String())
+	}
+
+	var created models.WidgetResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil {
+		t.Fatalf("decode create: %v", err)
+	}
+	if created.ID == "" || created.Name != "first" {
+		t.Fatalf("created = %+v", created)
+	}
+
+	w = serveJSON(t, h, http.MethodGet, "/api/widgets", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("list status = %d", w.Code)
+	}
+	var list models.WidgetsListResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
+		t.Fatalf("decode list: %v", err)
+	}
+	if len(list.Widgets) != 1 || list.Widgets[0].ID != created.ID {
+		t.Errorf("list = %+v", list.Widgets)
+	}
+
+	w = serveJSON(t, h, http.MethodGet, "/api/widgets/"+created.ID, nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("get status = %d", w.Code)
+	}
+
+	w = serveJSON(t, h, http.MethodPatch, "/api/widgets/"+created.ID, map[string]string{"name": "second"})
+	if w.Code != http.StatusOK {
+		t.Fatalf("update status = %d, body = %s", w.Code, w.Body.String())
+	}
+	var updated models.WidgetResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &updated); err != nil {
+		t.Fatalf("decode update: %v", err)
+	}
+	if updated.Name != "second" {
+		t.Errorf("updated name = %q", updated.Name)
+	}
+
+	w = serveJSON(t, h, http.MethodDelete, "/api/widgets/"+created.ID, nil)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("delete status = %d", w.Code)
+	}
+
+	w = serveJSON(t, h, http.MethodGet, "/api/widgets/"+created.ID, nil)
+	if w.Code != http.StatusNotFound {
+		t.Errorf("get after delete status = %d, want 404", w.Code)
+	}
+}
+
+func TestWidgetHandlerHTTPValidation(t *testing.T) {
+	h := newWidgetTestServer(store.NewMemory())
+
+	w := serveJSON(t, h, http.MethodPost, "/api/widgets", map[string]string{"name": ""})
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d, body = %s", w.Code, w.Body.String())
+	}
+
+	var problem struct {
+		Errors []struct {
+			Detail string `json:"detail"`
+			Field  string `json:"field"`
+		} `json:"errors"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &problem); err != nil {
+		t.Fatalf("decode problem: %v", err)
+	}
+	for _, err := range problem.Errors {
+		if err.Field == "name" && err.Detail != "" {
+			return
+		}
+	}
+	t.Errorf("errors = %+v, want name validation error", problem.Errors)
+}
+
+func TestWidgetHandlerHTTPStoreFailure(t *testing.T) {
+	h := newWidgetTestServer(failingStore{err: errors.New("store unavailable")})
+
+	w := serveJSON(t, h, http.MethodGet, "/api/widgets/missing", nil)
+	if w.Code != http.StatusInternalServerError {
+		t.Errorf("status = %d, want 500", w.Code)
+	}
+}
+
+func newWidgetTestServer(s store.Store) http.Handler {
+	app := zh.New()
+	NewWidgetHandler(s).RegisterRoutes(app)
+	return app
+}
+
+func serveJSON(t *testing.T, h http.Handler, method, path string, body any) *httptest.ResponseRecorder {
+	t.Helper()
+
+	req := zhtest.NewRequest(method, path)
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			t.Fatalf("marshal body: %v", err)
+		}
+		req = req.WithBytes(raw).WithHeader("Content-Type", "application/json")
+	}
+	return zhtest.Serve(h, req.Build())
 }

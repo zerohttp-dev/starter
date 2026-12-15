@@ -3,7 +3,6 @@ package api_test
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,8 +14,6 @@ import (
 
 	"go.zerohttp.dev/starter/internal/api"
 	"go.zerohttp.dev/starter/internal/config"
-	"go.zerohttp.dev/starter/internal/models"
-	"go.zerohttp.dev/starter/internal/store"
 )
 
 func testConfig() config.Config {
@@ -47,89 +44,6 @@ func serve(t *testing.T, h http.Handler, method, path string, body any) *httptes
 		req = req.WithBytes(raw).WithHeader("Content-Type", "application/json")
 	}
 	return zhtest.Serve(h, req.Build())
-}
-
-func TestWidgetLifecycle(t *testing.T) {
-	h := newServer(t, testConfig(), api.Options{})
-
-	w := serve(t, h, http.MethodPost, "/api/widgets", map[string]string{"name": "first"})
-	if w.Code != http.StatusCreated {
-		t.Fatalf("create status = %d, body = %s", w.Code, w.Body.String())
-	}
-
-	var created models.WidgetResponse
-	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil {
-		t.Fatalf("decode create: %v", err)
-	}
-	if created.ID == "" || created.Name != "first" {
-		t.Fatalf("created = %+v", created)
-	}
-
-	w = serve(t, h, http.MethodGet, "/api/widgets", nil)
-	if w.Code != http.StatusOK {
-		t.Fatalf("list status = %d", w.Code)
-	}
-	var list struct {
-		Widgets []models.WidgetResponse `json:"widgets"`
-	}
-	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
-		t.Fatalf("decode list: %v", err)
-	}
-	if len(list.Widgets) != 1 || list.Widgets[0].ID != created.ID {
-		t.Errorf("list = %+v", list.Widgets)
-	}
-
-	w = serve(t, h, http.MethodGet, "/api/widgets/"+created.ID, nil)
-	if w.Code != http.StatusOK {
-		t.Fatalf("get status = %d", w.Code)
-	}
-
-	w = serve(t, h, http.MethodPatch, "/api/widgets/"+created.ID, map[string]string{"name": "second"})
-	if w.Code != http.StatusOK {
-		t.Fatalf("update status = %d, body = %s", w.Code, w.Body.String())
-	}
-	var updated models.WidgetResponse
-	if err := json.Unmarshal(w.Body.Bytes(), &updated); err != nil {
-		t.Fatalf("decode update: %v", err)
-	}
-	if updated.Name != "second" {
-		t.Errorf("updated name = %q", updated.Name)
-	}
-
-	w = serve(t, h, http.MethodDelete, "/api/widgets/"+created.ID, nil)
-	if w.Code != http.StatusNoContent {
-		t.Fatalf("delete status = %d", w.Code)
-	}
-
-	w = serve(t, h, http.MethodGet, "/api/widgets/"+created.ID, nil)
-	if w.Code != http.StatusNotFound {
-		t.Errorf("get after delete status = %d, want 404", w.Code)
-	}
-}
-
-func TestCreateValidation(t *testing.T) {
-	h := newServer(t, testConfig(), api.Options{})
-
-	w := serve(t, h, http.MethodPost, "/api/widgets", map[string]string{"name": ""})
-	if w.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("status = %d, body = %s", w.Code, w.Body.String())
-	}
-
-	var problem struct {
-		Errors []struct {
-			Detail string `json:"detail"`
-			Field  string `json:"field"`
-		} `json:"errors"`
-	}
-	if err := json.Unmarshal(w.Body.Bytes(), &problem); err != nil {
-		t.Fatalf("decode problem: %v", err)
-	}
-	for _, err := range problem.Errors {
-		if err.Field == "name" && err.Detail != "" {
-			return
-		}
-	}
-	t.Errorf("errors = %+v, want name validation error", problem.Errors)
 }
 
 func TestHealthEndpoints(t *testing.T) {
@@ -221,23 +135,5 @@ func TestTracingFromOptions(t *testing.T) {
 	spans := rec.names()
 	if len(spans) != 1 || spans[0] != "GET /api/widgets" {
 		t.Errorf("spans = %v, want [GET /api/widgets]", spans)
-	}
-}
-
-// failingStore fails lookups to verify store outages surface as 500s.
-type failingStore struct {
-	store.Store
-}
-
-func (failingStore) WidgetByID(context.Context, string) (store.Widget, error) {
-	return store.Widget{}, errors.New("store unavailable")
-}
-
-func TestStoreFailureReturnsServerError(t *testing.T) {
-	h := newServer(t, testConfig(), api.Options{DataStore: failingStore{}})
-
-	w := serve(t, h, http.MethodGet, "/api/widgets/missing", nil)
-	if w.Code != http.StatusInternalServerError {
-		t.Errorf("status = %d, want 500", w.Code)
 	}
 }
