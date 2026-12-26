@@ -18,7 +18,7 @@ Use it as a template: keep the wiring, replace the widget domain with yours.
 - Kubernetes-style `/livez`, `/readyz`, and `/startupz` probes
 - Optional `/debug/pprof` with basic auth credentials from configuration; generated passwords are not logged
 - Compression on by default; disable it when a proxy already compresses
-- Request bodies capped at 1 MiB by middleware
+- Request bodies capped at 1 MiB by default; configurable via `server.max_request_body_bytes`
 - Graceful shutdown on SIGINT and SIGTERM
 - Race-tested, linted, and formatted in CI
 - Distroless Docker image and a Grafana LGTM compose stack with a RED metrics dashboard, traces, and logs
@@ -55,7 +55,7 @@ this stack is intended for local development and demos.
 Configuration is layered, in increasing priority: a TOML file, environment
 variables, then command-line flags. See `config.example.toml` for the file
 format. Environment variables use the `APP_` prefix, with dots replaced by
-underscores: `server.addr` reads `APP_SERVER_ADDR`.
+underscores: `server.bind_addr` reads `APP_SERVER_BIND_ADDR`.
 
 Loading is provided by
 [`go.zerohttp.dev/config/v2`](https://github.com/zerohttp-dev/config).
@@ -68,13 +68,14 @@ The config file is selected by `--config`, then `APP_CONFIG`, then a
 
 ```shell
 go run ./cmd/api --config config.example.toml
-APP_SERVER_ADDR=127.0.0.1:8080 go run ./cmd/api --otel-enabled=true --otel-insecure=true
+APP_SERVER_BIND_ADDR=127.0.0.1:8080 go run ./cmd/api --otel-enabled=true --otel-insecure=true
 ```
 
 | Variable / flag | Default | Description |
 | --- | --- | --- |
-| `APP_SERVER_ADDR` / `--addr` | `:8080` | HTTP listen address |
+| `APP_SERVER_BIND_ADDR` / `--bind-addr` | `:8080` | HTTP listen address |
 | `APP_SERVER_COMPRESS_ENABLED` / `--compress-enabled` | `true` | Compress responses |
+| `APP_SERVER_MAX_REQUEST_BODY_BYTES` / `--max-request-body-bytes` | `1048576` | Maximum request body size in bytes |
 | `APP_OTEL_ENABLED` / `--otel-enabled` | `false` | Enable OpenTelemetry logs, metrics, and traces |
 | `APP_OTEL_SERVICE_NAME` / `--otel-service-name` | `app` | OpenTelemetry service name |
 | `APP_OTEL_PROTOCOL` / `--otel-protocol` | `grpc` | OTLP transport (`grpc` or `http`) |

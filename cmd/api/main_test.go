@@ -25,7 +25,7 @@ import (
 
 func testConfig() config.Config {
 	cfg := config.Default()
-	cfg.Server.Addr = "localhost:0"
+	cfg.Server.BindAddr = "localhost:0"
 	return cfg
 }
 
@@ -464,13 +464,13 @@ func isolateRunConfig(t *testing.T) {
 
 	prefix := strings.ToUpper(config.AppName) + "_"
 	for _, key := range []string{
-		"CONFIG", "SERVER_ADDR", "SERVER_COMPRESS_ENABLED", "SERVER_SHUTDOWN_TIMEOUT",
+		"CONFIG", "SERVER_BIND_ADDR", "SERVER_COMPRESS_ENABLED", "SERVER_MAX_REQUEST_BODY_BYTES", "SERVER_SHUTDOWN_TIMEOUT",
 		"OTEL_ENABLED", "OTEL_SERVICE_NAME", "OTEL_PROTOCOL", "OTEL_ENDPOINT",
 		"OTEL_EXPORT_INTERVAL", "OTEL_INSECURE", "PPROF_ENABLED",
 	} {
 		t.Setenv(prefix+key, "")
 	}
-	t.Setenv(prefix+"SERVER_ADDR", "localhost:0")
+	t.Setenv(prefix+"SERVER_BIND_ADDR", "localhost:0")
 }
 
 func TestRunServesUntilCanceled(t *testing.T) {
