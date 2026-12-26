@@ -20,13 +20,16 @@ type Config struct {
 
 // ServerConfig holds HTTP server settings.
 type ServerConfig struct {
-	// Addr is the address the HTTP server listens on.
-	Addr string `mapstructure:"addr" flag:"addr" usage:"HTTP server address"`
+	// BindAddr is the address the HTTP server listens on.
+	BindAddr string `mapstructure:"bind_addr" flag:"bind-addr" usage:"HTTP server address"`
 
 	// CompressEnabled registers the response compression middleware. Disable it
 	// when a reverse proxy or load balancer in front of the app already
 	// compresses responses.
 	CompressEnabled bool `mapstructure:"compress_enabled" flag:"compress-enabled" usage:"compress responses"`
+
+	// MaxRequestBodyBytes is the largest request body the server accepts.
+	MaxRequestBodyBytes int64 `mapstructure:"max_request_body_bytes" flag:"max-request-body-bytes" usage:"maximum request body size in bytes"`
 
 	// ShutdownTimeout is how long the server waits for in-flight requests to
 	// finish after shutdown starts.
@@ -76,12 +79,13 @@ const AppName = "app"
 
 // Defaults.
 const (
-	DefaultAddr               = ":8080"
-	DefaultShutdownTimeout    = 30 * time.Second
-	DefaultOTelService        = AppName
-	DefaultOTelProtocol       = "grpc"
-	DefaultOTelEndpoint       = "localhost:4317"
-	DefaultOTelExportInterval = 5 * time.Second
+	DefaultBindAddr            = ":8080"
+	DefaultMaxRequestBodyBytes = 1 << 20
+	DefaultShutdownTimeout     = 30 * time.Second
+	DefaultOTelService         = AppName
+	DefaultOTelProtocol        = "grpc"
+	DefaultOTelEndpoint        = "localhost:4317"
+	DefaultOTelExportInterval  = 5 * time.Second
 )
 
 // ErrHelp is returned by Load when the user passes --help or -h.
@@ -92,9 +96,10 @@ var ErrHelp = zcconfig.ErrHelp
 func Default() Config {
 	return Config{
 		Server: ServerConfig{
-			Addr:            DefaultAddr,
-			CompressEnabled: true,
-			ShutdownTimeout: DefaultShutdownTimeout,
+			BindAddr:            DefaultBindAddr,
+			CompressEnabled:     true,
+			MaxRequestBodyBytes: DefaultMaxRequestBodyBytes,
+			ShutdownTimeout:     DefaultShutdownTimeout,
 		},
 		OTel: OTelConfig{
 			ServiceName:    DefaultOTelService,
@@ -126,6 +131,9 @@ func Load() (Config, error) {
 	}
 	if err := loader.Unmarshal(&cfg); err != nil {
 		return Config{}, err
+	}
+	if cfg.Server.MaxRequestBodyBytes <= 0 {
+		return Config{}, fmt.Errorf("server.max_request_body_bytes must be positive")
 	}
 	if cfg.Server.ShutdownTimeout <= 0 {
 		return Config{}, fmt.Errorf("server.shutdown_timeout must be positive")

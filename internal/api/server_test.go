@@ -22,7 +22,7 @@ import (
 
 func testConfig() config.Config {
 	cfg := config.Default()
-	cfg.Server.Addr = "localhost:0"
+	cfg.Server.BindAddr = "localhost:0"
 	return cfg
 }
 
@@ -88,6 +88,24 @@ func TestRequestBodySizeLimit(t *testing.T) {
 	// reports 400 rather than 413. Either way the oversized body is rejected.
 	if w.Code != http.StatusBadRequest && w.Code != http.StatusRequestEntityTooLarge {
 		t.Errorf("status = %d, want 400 or 413", w.Code)
+	}
+}
+
+func TestRequestBodySizeLimitIsConfigurable(t *testing.T) {
+	body := map[string]string{"name": "Cog"}
+
+	cfg := testConfig()
+	cfg.Server.MaxRequestBodyBytes = 8
+	w := serve(t, newServer(t, cfg, api.Options{}), http.MethodPost, "/api/widgets", body)
+	if w.Code != http.StatusBadRequest && w.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("status with 8-byte limit = %d, want 400 or 413", w.Code)
+	}
+
+	cfg = testConfig()
+	cfg.Server.MaxRequestBodyBytes = 1024
+	w = serve(t, newServer(t, cfg, api.Options{}), http.MethodPost, "/api/widgets", body)
+	if w.Code != http.StatusCreated {
+		t.Errorf("status with 1 KiB limit = %d, want 201", w.Code)
 	}
 }
 

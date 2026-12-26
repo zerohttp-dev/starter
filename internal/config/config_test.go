@@ -20,7 +20,7 @@ func isolate(t *testing.T) string {
 
 	for _, key := range []string{
 		"CONFIG",
-		"SERVER_ADDR", "SERVER_COMPRESS_ENABLED", "SERVER_SHUTDOWN_TIMEOUT",
+		"SERVER_BIND_ADDR", "SERVER_COMPRESS_ENABLED", "SERVER_MAX_REQUEST_BODY_BYTES", "SERVER_SHUTDOWN_TIMEOUT",
 		"OTEL_ENABLED", "OTEL_SERVICE_NAME", "OTEL_PROTOCOL", "OTEL_ENDPOINT",
 		"OTEL_EXPORT_INTERVAL", "OTEL_INSECURE", "PPROF_ENABLED",
 	} {
@@ -62,8 +62,11 @@ func TestLoadDefaults(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 
-	if cfg.Server.Addr != DefaultAddr {
-		t.Errorf("Addr = %q, want %q", cfg.Server.Addr, DefaultAddr)
+	if cfg.Server.BindAddr != DefaultBindAddr {
+		t.Errorf("BindAddr = %q, want %q", cfg.Server.BindAddr, DefaultBindAddr)
+	}
+	if cfg.Server.MaxRequestBodyBytes != DefaultMaxRequestBodyBytes {
+		t.Errorf("MaxRequestBodyBytes = %d, want %d", cfg.Server.MaxRequestBodyBytes, DefaultMaxRequestBodyBytes)
 	}
 	if cfg.Server.ShutdownTimeout != DefaultShutdownTimeout {
 		t.Errorf("ShutdownTimeout = %v, want %v", cfg.Server.ShutdownTimeout, DefaultShutdownTimeout)
@@ -93,9 +96,10 @@ func TestLoadFile(t *testing.T) {
 	dir := isolate(t)
 	writeConfig(t, dir, "config.toml", `
 [server]
-addr = "127.0.0.1:7777"
+bind_addr = "127.0.0.1:7777"
 shutdown_timeout = "10s"
 compress_enabled = false
+max_request_body_bytes = 2048
 
 [otel]
 enabled = true
@@ -115,14 +119,17 @@ enabled = true
 		t.Fatalf("Load: %v", err)
 	}
 
-	if cfg.Server.Addr != "127.0.0.1:7777" {
-		t.Errorf("Addr = %q", cfg.Server.Addr)
+	if cfg.Server.BindAddr != "127.0.0.1:7777" {
+		t.Errorf("BindAddr = %q", cfg.Server.BindAddr)
 	}
 	if cfg.Server.ShutdownTimeout != 10*time.Second {
 		t.Errorf("ShutdownTimeout = %v, want 10s", cfg.Server.ShutdownTimeout)
 	}
 	if cfg.Server.CompressEnabled {
 		t.Error("CompressEnabled = true, want false")
+	}
+	if cfg.Server.MaxRequestBodyBytes != 2048 {
+		t.Errorf("MaxRequestBodyBytes = %d, want 2048", cfg.Server.MaxRequestBodyBytes)
 	}
 	if !cfg.OTel.Enabled || !cfg.OTel.Insecure ||
 		cfg.OTel.ServiceName != "widgets-api" || cfg.OTel.Protocol != "http" ||
@@ -140,35 +147,35 @@ func TestLoadFileFromHomeConfig(t *testing.T) {
 	if err := os.MkdirAll(homeConfig, 0o700); err != nil {
 		t.Fatalf("create home config dir: %v", err)
 	}
-	writeConfig(t, homeConfig, "config.toml", "[server]\naddr = \"127.0.0.1:4444\"\n")
+	writeConfig(t, homeConfig, "config.toml", "[server]\nbind_addr = \"127.0.0.1:4444\"\n")
 	withArgs(t)
 
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg.Server.Addr != "127.0.0.1:4444" {
-		t.Errorf("Addr = %q", cfg.Server.Addr)
+	if cfg.Server.BindAddr != "127.0.0.1:4444" {
+		t.Errorf("BindAddr = %q", cfg.Server.BindAddr)
 	}
 }
 
 func TestLoadExplicitFileFromFlag(t *testing.T) {
 	dir := isolate(t)
-	path := writeConfig(t, dir, "custom.toml", "[server]\naddr = \"127.0.0.1:6666\"\n")
+	path := writeConfig(t, dir, "custom.toml", "[server]\nbind_addr = \"127.0.0.1:6666\"\n")
 	withArgs(t, "--config", path)
 
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg.Server.Addr != "127.0.0.1:6666" {
-		t.Errorf("Addr = %q", cfg.Server.Addr)
+	if cfg.Server.BindAddr != "127.0.0.1:6666" {
+		t.Errorf("BindAddr = %q", cfg.Server.BindAddr)
 	}
 }
 
 func TestLoadExplicitFileFromEnv(t *testing.T) {
 	dir := isolate(t)
-	path := writeConfig(t, dir, "custom.toml", "[server]\naddr = \"127.0.0.1:5555\"\n")
+	path := writeConfig(t, dir, "custom.toml", "[server]\nbind_addr = \"127.0.0.1:5555\"\n")
 	t.Setenv(envName("CONFIG"), path)
 	withArgs(t)
 
@@ -176,8 +183,8 @@ func TestLoadExplicitFileFromEnv(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg.Server.Addr != "127.0.0.1:5555" {
-		t.Errorf("Addr = %q", cfg.Server.Addr)
+	if cfg.Server.BindAddr != "127.0.0.1:5555" {
+		t.Errorf("BindAddr = %q", cfg.Server.BindAddr)
 	}
 }
 
@@ -185,22 +192,26 @@ func TestLoadEnvOverridesFile(t *testing.T) {
 	dir := isolate(t)
 	writeConfig(t, dir, "config.toml", `
 [server]
-addr = "127.0.0.1:7777"
+bind_addr = "127.0.0.1:7777"
 compress_enabled = false
 `)
-	t.Setenv(envName("SERVER_ADDR"), "127.0.0.1:9999")
+	t.Setenv(envName("SERVER_BIND_ADDR"), "127.0.0.1:9999")
 	t.Setenv(envName("SERVER_COMPRESS_ENABLED"), "true")
+	t.Setenv(envName("SERVER_MAX_REQUEST_BODY_BYTES"), "4096")
 	withArgs(t)
 
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg.Server.Addr != "127.0.0.1:9999" {
-		t.Errorf("Addr = %q, want env value", cfg.Server.Addr)
+	if cfg.Server.BindAddr != "127.0.0.1:9999" {
+		t.Errorf("BindAddr = %q, want env value", cfg.Server.BindAddr)
 	}
 	if !cfg.Server.CompressEnabled {
 		t.Error("CompressEnabled = false, want env value true")
+	}
+	if cfg.Server.MaxRequestBodyBytes != 4096 {
+		t.Errorf("MaxRequestBodyBytes = %d, want env value 4096", cfg.Server.MaxRequestBodyBytes)
 	}
 }
 
@@ -208,7 +219,7 @@ func TestLoadFlagsOverrideEnvAndFile(t *testing.T) {
 	dir := isolate(t)
 	writeConfig(t, dir, "config.toml", `
 [server]
-addr = "127.0.0.1:7777"
+bind_addr = "127.0.0.1:7777"
 
 [otel]
 enabled = false
@@ -221,7 +232,8 @@ insecure = false
 [pprof]
 enabled = false
 `)
-	t.Setenv(envName("SERVER_ADDR"), "127.0.0.1:9999")
+	t.Setenv(envName("SERVER_BIND_ADDR"), "127.0.0.1:9999")
+	t.Setenv(envName("SERVER_MAX_REQUEST_BODY_BYTES"), "4096")
 	t.Setenv(envName("SERVER_SHUTDOWN_TIMEOUT"), "15s")
 	t.Setenv(envName("OTEL_SERVICE_NAME"), "env-service")
 	t.Setenv(envName("OTEL_PROTOCOL"), "grpc")
@@ -229,7 +241,8 @@ enabled = false
 	t.Setenv(envName("OTEL_EXPORT_INTERVAL"), "15s")
 	t.Setenv(envName("PPROF_ENABLED"), "true")
 	withArgs(t,
-		"--addr", "127.0.0.1:4444",
+		"--bind-addr", "127.0.0.1:4444",
+		"--max-request-body-bytes=8192",
 		"--shutdown-timeout=20s",
 		"--otel-enabled=true",
 		"--otel-service-name", "flag-service",
@@ -245,11 +258,14 @@ enabled = false
 		t.Fatalf("Load: %v", err)
 	}
 
-	if cfg.Server.Addr != "127.0.0.1:4444" {
-		t.Errorf("Addr = %q, want flag value", cfg.Server.Addr)
+	if cfg.Server.BindAddr != "127.0.0.1:4444" {
+		t.Errorf("BindAddr = %q, want flag value", cfg.Server.BindAddr)
 	}
 	if cfg.Server.ShutdownTimeout != 20*time.Second {
 		t.Errorf("ShutdownTimeout = %v, want 20s", cfg.Server.ShutdownTimeout)
+	}
+	if cfg.Server.MaxRequestBodyBytes != 8192 {
+		t.Errorf("MaxRequestBodyBytes = %d, want flag value 8192", cfg.Server.MaxRequestBodyBytes)
 	}
 	if !cfg.OTel.Enabled || !cfg.OTel.Insecure ||
 		cfg.OTel.ServiceName != "flag-service" || cfg.OTel.Protocol != "http" ||
@@ -290,6 +306,21 @@ func TestLoadRejectsNonPositiveShutdownTimeout(t *testing.T) {
 	_, err := Load()
 	if err == nil || !strings.Contains(err.Error(), "shutdown_timeout") {
 		t.Fatalf("Load error = %v, want shutdown_timeout error", err)
+	}
+}
+
+func TestLoadRejectsNonPositiveMaxRequestBodyBytes(t *testing.T) {
+	for _, value := range []string{"0", "-1"} {
+		t.Run(value, func(t *testing.T) {
+			dir := isolate(t)
+			writeConfig(t, dir, "config.toml", "[server]\nmax_request_body_bytes = "+value+"\n")
+			withArgs(t)
+
+			_, err := Load()
+			if err == nil || !strings.Contains(err.Error(), "max_request_body_bytes") {
+				t.Fatalf("Load error = %v, want max_request_body_bytes error", err)
+			}
+		})
 	}
 }
 

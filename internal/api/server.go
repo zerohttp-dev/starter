@@ -55,7 +55,7 @@ func New(cfg config.Config, opts Options) (*zh.Server, error) {
 	}
 
 	appCfg := zh.Config{
-		HTTP:    zh.HTTPConfig{Addr: cfg.Server.Addr},
+		HTTP:    zh.HTTPConfig{Addr: cfg.Server.BindAddr},
 		Metrics: metricsCfg,
 	}
 	if opts.Logger != nil {
@@ -71,8 +71,8 @@ func New(cfg config.Config, opts Options) (*zh.Server, error) {
 		app.Use(compress.New())
 	}
 	// Cap request bodies before they reach a handler. JSON payloads in this
-	// API are small; 1 MiB is the middleware default.
-	app.Use(requestbodysize.New(requestbodysize.DefaultConfig()))
+	// API are small; the limit is configurable via server.max_request_body_bytes.
+	app.Use(requestbodysize.New(requestbodysize.Config{MaxBytes: cfg.Server.MaxRequestBodyBytes}))
 
 	data := opts.DataStore
 	if data == nil {
