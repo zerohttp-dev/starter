@@ -38,7 +38,7 @@ help:
 	@echo "make docker-run"
 	@echo "	run docker image"
 	@echo "make compose-up"
-	@echo "	run the starter and Jaeger with docker compose"
+	@echo "	run the starter and Grafana LGTM with docker compose"
 	@echo "make compose-down"
 	@echo "	stop the compose stack"
 

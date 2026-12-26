@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"go.zerohttp.dev/zerohttp/v2/metrics"
 	"go.zerohttp.dev/zerohttp/v2/trace"
 	"go.zerohttp.dev/zerohttp/v2/zhtest"
 
@@ -22,7 +23,6 @@ import (
 func testConfig() config.Config {
 	cfg := config.Default()
 	cfg.Server.Addr = "localhost:0"
-	cfg.Metrics.Enabled = false
 	return cfg
 }
 
@@ -138,6 +138,60 @@ func TestTracingFromOptions(t *testing.T) {
 	spans := rec.names()
 	if len(spans) != 1 || spans[0] != "GET /api/widgets" {
 		t.Errorf("spans = %v, want [GET /api/widgets]", spans)
+	}
+}
+
+type requestObserver struct {
+	mu           sync.Mutex
+	observations []metrics.RequestObservation
+}
+
+func (o *requestObserver) ObserveRequest(_ context.Context, obs metrics.RequestObservation) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.observations = append(o.observations, obs)
+}
+
+func (o *requestObserver) snapshot() []metrics.RequestObservation {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return append([]metrics.RequestObservation(nil), o.observations...)
+}
+
+func TestMetricsObserverFromOptions(t *testing.T) {
+	rec := &requestObserver{}
+	cfg := testConfig()
+	h := newServer(t, cfg, api.Options{MetricsObserver: rec})
+
+	w := serve(t, h, http.MethodGet, "/api/widgets", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d", w.Code)
+	}
+
+	observations := rec.snapshot()
+	if len(observations) != 1 {
+		t.Fatalf("observations = %d, want 1", len(observations))
+	}
+	obs := observations[0]
+	if obs.StatusCode != http.StatusOK {
+		t.Errorf("StatusCode = %d, want 200", obs.StatusCode)
+	}
+	if obs.RoutePattern != "/api/widgets" {
+		t.Errorf("RoutePattern = %q, want /api/widgets", obs.RoutePattern)
+	}
+	if obs.Request == nil || obs.Request.URL.Path != "/api/widgets" {
+		t.Errorf("Request = %v, want /api/widgets", obs.Request)
+	}
+
+	// Health probes are excluded from metrics.
+	_ = serve(t, h, http.MethodGet, "/livez", nil)
+	if got := len(rec.snapshot()); got != 1 {
+		t.Errorf("observations after health probe = %d, want 1", got)
+	}
+
+	// OpenTelemetry-only mode does not expose a Prometheus endpoint.
+	if w := serve(t, h, http.MethodGet, "/metrics", nil); w.Code != http.StatusNotFound {
+		t.Errorf("GET /metrics status = %d, want 404", w.Code)
 	}
 }
 

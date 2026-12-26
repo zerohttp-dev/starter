@@ -12,15 +12,16 @@ Use it as a template: keep the wiring, replace the widget domain with yours.
 - Typed handlers with request validation and RFC 9457 Problem Details
 - OpenAPI 3.1 document generated from the handlers at `/api/openapi.json`
 - Configuration from a TOML file, environment variables, and flags, with sensible defaults
-- Prometheus metrics on a dedicated loopback listener
-- Optional OpenTelemetry tracing over OTLP/gRPC
+- Structured JSON logs with `trace_id` and `span_id` correlation
+- Optional OpenTelemetry logs, metrics, and traces over OTLP/gRPC
+- HTTP RED metrics from standard OpenTelemetry semantic conventions, plus body sizes and active requests
 - Kubernetes-style `/livez`, `/readyz`, and `/startupz` probes
 - Optional `/debug/pprof` with basic auth credentials from configuration; generated passwords are not logged
 - Compression on by default; disable it when a proxy already compresses
 - Request bodies capped at 1 MiB by middleware
 - Graceful shutdown on SIGINT and SIGTERM
 - Race-tested, linted, and formatted in CI
-- Distroless Docker image and a compose stack with Jaeger
+- Distroless Docker image and a Grafana LGTM compose stack with a RED metrics dashboard, traces, and logs
 
 ## Requirements
 
@@ -38,11 +39,16 @@ curl -s -X POST localhost:8080/api/widgets \
 curl -s localhost:8080/api/widgets
 ```
 
-With the compose stack (app and Jaeger):
+With the compose stack (app and Grafana LGTM):
 
 ```shell
 docker compose up --build
 ```
+
+Open http://localhost:3000 to view the provisioned RED metrics dashboard and
+explore logs and traces. The stack requires no login and links logs and metrics
+back to traces by `trace_id`. A named volume persists telemetry under `/data`;
+this stack is intended for local development and demos.
 
 ## Configuration
 
@@ -62,19 +68,19 @@ The config file is selected by `--config`, then `APP_CONFIG`, then a
 
 ```shell
 go run ./cmd/api --config config.example.toml
-APP_SERVER_ADDR=127.0.0.1:8080 go run ./cmd/api --metrics-addr 127.0.0.1:9090
+APP_SERVER_ADDR=127.0.0.1:8080 go run ./cmd/api --otel-enabled=true --otel-insecure=true
 ```
 
 | Variable / flag | Default | Description |
 | --- | --- | --- |
 | `APP_SERVER_ADDR` / `--addr` | `:8080` | HTTP listen address |
 | `APP_SERVER_COMPRESS_ENABLED` / `--compress-enabled` | `true` | Compress responses |
-| `APP_METRICS_ENABLED` / `--metrics-enabled` | `true` | Serve Prometheus metrics |
-| `APP_METRICS_ADDR` / `--metrics-addr` | `localhost:9090` | Metrics listener address |
-| `APP_TRACER_ENABLED` / `--tracer-enabled` | `false` | Enable OpenTelemetry tracing |
-| `APP_TRACER_SERVICE_NAME` / `--tracer-service-name` | `app` | OpenTelemetry service name |
-| `APP_TRACER_ENDPOINT` / `--tracer-endpoint` | `localhost:4317` | OTLP/gRPC collector address |
-| `APP_TRACER_INSECURE` / `--tracer-insecure` | `false` | Disable TLS for the collector |
+| `APP_OTEL_ENABLED` / `--otel-enabled` | `false` | Enable OpenTelemetry logs, metrics, and traces |
+| `APP_OTEL_SERVICE_NAME` / `--otel-service-name` | `app` | OpenTelemetry service name |
+| `APP_OTEL_PROTOCOL` / `--otel-protocol` | `grpc` | OTLP transport (`grpc` or `http`) |
+| `APP_OTEL_ENDPOINT` / `--otel-endpoint` | `localhost:4317` | OTLP collector address |
+| `APP_OTEL_EXPORT_INTERVAL` / `--otel-export-interval` | `5s` | Batch export interval |
+| `APP_OTEL_INSECURE` / `--otel-insecure` | `false` | Disable TLS for the collector |
 | `APP_PPROF_ENABLED` / `--pprof-enabled` | `false` | Expose `/debug/pprof` |
 | `APP_PPROF_USERNAME` / `--pprof-username` | none | pprof basic auth username |
 | `APP_PPROF_PASSWORD` / `--pprof-password` | none | pprof basic auth password; generated passwords are not logged |
@@ -99,7 +105,33 @@ production.
 | DELETE | `/api/widgets/{id}` | Delete a widget |
 | GET | `/api/openapi.json` | OpenAPI 3.1 document |
 | GET | `/livez`, `/readyz`, `/startupz` | Health probes |
-| GET | `:9090/metrics` | Prometheus metrics |
+
+## Observability
+
+Logs are always written to stdout as JSON, with `trace_id` and `span_id` added
+when a request has an active span. When `otel.enabled` is true, the starter
+also exports:
+
+- logs over OTLP/gRPC or OTLP/HTTP
+- standard OpenTelemetry HTTP server metrics over OTLP/gRPC or OTLP/HTTP,
+  including request duration, request and response body sizes, and active
+  requests
+- traces over OTLP/gRPC or OTLP/HTTP
+
+Logs, metrics, and traces share the configured export interval. When
+`otel.protocol` is `http`, use collector port `4318` instead of the gRPC
+default `4317`.
+
+The starter does not expose a Prometheus `/metrics` endpoint. `compose.yaml`
+sends all three signals to Grafana LGTM, which includes an OpenTelemetry
+Collector, Prometheus, Tempo, Loki, and Grafana. The compose stack mounts a
+custom dashboard provisioning file so only the bundled classic RED metrics
+dashboard is loaded, hiding the image's JVM and native histogram dashboards.
+It shows request rate, error rate, latency, and exemplar trace links.
+
+The app adds `service.instance.id` (its hostname) to the OpenTelemetry
+resource so Prometheus populates the `instance` label the dashboard filters
+on.
 
 ## Project layout
 
@@ -110,6 +142,7 @@ internal/api/handlers/  # widget handler and route registration
 internal/models/       # internal widget model, DTOs, and conversions
 internal/config/       # TOML/env/flag configuration
 internal/store/        # data store interface and in-memory implementation
+grafana/provisioning/  # Grafana dashboard provisioning for compose
 ```
 
 The in-memory store is for the demo and tests. Implement `store.Store` with
@@ -118,13 +151,14 @@ your database and pass it through `api.Options.DataStore`.
 ## Using this starter
 
 1. Change `config.AppName` in `internal/config/config.go` to rename the app
-   across environment variables, config paths, tracing, and the OpenAPI title.
-   Then rename the module in `go.mod` and update the internal imports.
+   across environment variables, config paths, OpenTelemetry service names,
+   and the OpenAPI title. Then rename the module in `go.mod` and update the
+   internal imports.
 2. Replace the widget model in `internal/models`, the handler in
    `internal/api/handlers`, and the store with your domain.
 3. Update the OpenAPI tag in `internal/api/server.go`; the title follows
-   `config.AppName`. Set `APP_TRACER_SERVICE_NAME` or `tracer.service_name` if
-   tracing needs a different service name.
+   `config.AppName`. Set `APP_OTEL_SERVICE_NAME` or `otel.service_name` if
+   the service needs a different OpenTelemetry service name.
 4. Update this README.
 
 ## Development

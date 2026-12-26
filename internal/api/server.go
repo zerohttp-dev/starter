@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -28,8 +29,14 @@ type Options struct {
 	// DataStore persists widgets. Nil uses an in-memory store.
 	DataStore store.Store
 
+	// Logger is the structured application logger. Nil uses zerohttp's default.
+	Logger *slog.Logger
+
 	// Tracer enables OpenTelemetry tracing when non-nil.
 	Tracer trace.Tracer
+
+	// MetricsObserver enables OpenTelemetry HTTP metrics when non-nil.
+	MetricsObserver metrics.RequestObserver
 }
 
 // New builds the application server. It returns an error if the OpenAPI
@@ -39,19 +46,20 @@ func New(cfg config.Config, opts Options) (*zh.Server, error) {
 		return nil, errors.New("api: pprof username and password must be set together")
 	}
 
-	metricsAddr := cfg.Metrics.Addr
-	if metricsAddr == "" {
-		metricsAddr = config.DefaultMetricsAddr
+	// Metrics are observer-only: no Prometheus registry or /metrics server is
+	// created, and the middleware is active only when an OTel observer is set.
+	metricsCfg := metrics.Config{
+		Enabled:       new(opts.MetricsObserver != nil),
+		Observer:      opts.MetricsObserver,
+		ExcludedPaths: []string{"/livez", "/readyz", "/startupz"},
 	}
 
 	appCfg := zh.Config{
-		HTTP: zh.HTTPConfig{Addr: cfg.Server.Addr},
-		Metrics: metrics.Config{
-			Enabled:       new(cfg.Metrics.Enabled),
-			Endpoint:      "/metrics",
-			ServerAddr:    new(metricsAddr),
-			ExcludedPaths: []string{"/livez", "/readyz", "/startupz"},
-		},
+		HTTP:    zh.HTTPConfig{Addr: cfg.Server.Addr},
+		Metrics: metricsCfg,
+	}
+	if opts.Logger != nil {
+		appCfg.Logger = opts.Logger
 	}
 	if opts.Tracer != nil {
 		appCfg.Tracer = tracer.Config{TracerField: opts.Tracer}
