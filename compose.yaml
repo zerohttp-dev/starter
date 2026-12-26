@@ -3,13 +3,9 @@ services:
     build: .
     ports:
       - "8080:8080"
-    environment:
-      # The LGTM stack listens for plaintext OTLP; TLS stays the default.
-      APP_OTEL_ENABLED: "true"
-      APP_OTEL_PROTOCOL: grpc
-      APP_OTEL_ENDPOINT: lgtm:4317
-      APP_OTEL_EXPORT_INTERVAL: 5s
-      APP_OTEL_INSECURE: "true"
+    volumes:
+      - ./config.docker.toml:/config.toml:ro
+    command: ["--config", "/config.toml"]
     depends_on:
       - lgtm
 
