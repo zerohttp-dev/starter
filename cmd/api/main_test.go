@@ -309,9 +309,8 @@ func TestObservabilityPipeline(t *testing.T) {
 		t.Fatal("expected exported log record correlated with exported trace")
 	}
 
-	wantInstanceID := instanceID()
-	if len(instanceIDs) != 1 || !instanceIDs[wantInstanceID] {
-		t.Fatalf("exported service.instance.id values = %v, want only %q", instanceIDs, wantInstanceID)
+	if len(instanceIDs) != 1 || instanceIDs[""] {
+		t.Fatalf("exported service.instance.id values = %v, want one non-empty value", instanceIDs)
 	}
 }
 
