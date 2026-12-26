@@ -4,6 +4,7 @@ package config
 
 import (
 	"fmt"
+	"time"
 
 	zcconfig "go.zerohttp.dev/config/v2"
 )
@@ -12,10 +13,9 @@ import (
 // defaults: every scalar field is registered automatically, and flag tags keep
 // the documented flag names.
 type Config struct {
-	Server  ServerConfig  `mapstructure:"server"`
-	Metrics MetricsConfig `mapstructure:"metrics"`
-	Tracer  TracerConfig  `mapstructure:"tracer"`
-	Pprof   PprofConfig   `mapstructure:"pprof"`
+	Server ServerConfig `mapstructure:"server"`
+	OTel   OTelConfig   `mapstructure:"otel"`
+	Pprof  PprofConfig  `mapstructure:"pprof"`
 }
 
 // ServerConfig holds HTTP server settings.
@@ -29,29 +29,27 @@ type ServerConfig struct {
 	CompressEnabled bool `mapstructure:"compress_enabled" flag:"compress-enabled" usage:"compress responses"`
 }
 
-// MetricsConfig holds Prometheus metrics settings.
-type MetricsConfig struct {
-	// Enabled enables Prometheus metrics. When enabled, an additional listener
-	// on Addr serves /metrics.
-	Enabled bool `mapstructure:"enabled" flag:"metrics-enabled" usage:"enable Prometheus metrics"`
+// OTelConfig holds OpenTelemetry export settings shared by logs, metrics,
+// and traces.
+type OTelConfig struct {
+	// Enabled exports logs, metrics, and traces over OTLP.
+	Enabled bool `mapstructure:"enabled" flag:"otel-enabled" usage:"enable OpenTelemetry logs, metrics, and traces"`
 
-	// Addr is the address for the dedicated metrics listener.
-	Addr string `mapstructure:"addr" flag:"metrics-addr" usage:"metrics listener address"`
-}
+	// ServiceName is the service.name reported with telemetry.
+	ServiceName string `mapstructure:"service_name" flag:"otel-service-name" usage:"OpenTelemetry service name"`
 
-// TracerConfig holds OpenTelemetry tracing settings.
-type TracerConfig struct {
-	// Enabled enables OpenTelemetry tracing exported over OTLP/gRPC.
-	Enabled bool `mapstructure:"enabled" flag:"tracer-enabled" usage:"enable OpenTelemetry tracing"`
+	// Protocol is the OTLP transport, "grpc" or "http".
+	Protocol string `mapstructure:"protocol" flag:"otel-protocol" usage:"OTLP protocol (grpc or http)"`
 
-	// ServiceName is the service.name reported to the tracing backend.
-	ServiceName string `mapstructure:"service_name" flag:"tracer-service-name" usage:"OpenTelemetry service name"`
+	// Endpoint is the OTLP collector address.
+	Endpoint string `mapstructure:"endpoint" flag:"otel-endpoint" usage:"OTLP collector address"`
 
-	// Endpoint is the OTLP/gRPC collector address.
-	Endpoint string `mapstructure:"endpoint" flag:"tracer-endpoint" usage:"OTLP/gRPC collector address"`
+	// ExportInterval is how often batched logs, metrics, and traces are
+	// exported. Zero uses the SDK defaults for each signal.
+	ExportInterval time.Duration `mapstructure:"export_interval" flag:"otel-export-interval" usage:"telemetry export interval"`
 
-	// Insecure disables TLS for the OTLP/gRPC connection.
-	Insecure bool `mapstructure:"insecure" flag:"tracer-insecure" usage:"disable TLS for OTLP/gRPC"`
+	// Insecure disables TLS for the OTLP connection.
+	Insecure bool `mapstructure:"insecure" flag:"otel-insecure" usage:"disable TLS for OTLP"`
 }
 
 // PprofConfig holds runtime profiling settings.
@@ -68,16 +66,17 @@ type PprofConfig struct {
 }
 
 // AppName is the application name. Change it here when renaming the app; it
-// drives the environment prefix, config search paths, tracing service name,
-// and OpenAPI title.
+// drives the environment prefix, config search paths, the OpenTelemetry
+// service name, and OpenAPI title.
 const AppName = "app"
 
 // Defaults.
 const (
-	DefaultAddr              = ":8080"
-	DefaultMetricsAddr       = "localhost:9090"
-	DefaultTracerServiceName = AppName
-	DefaultTracerEndpoint    = "localhost:4317"
+	DefaultAddr               = ":8080"
+	DefaultOTelService        = AppName
+	DefaultOTelProtocol       = "grpc"
+	DefaultOTelEndpoint       = "localhost:4317"
+	DefaultOTelExportInterval = 5 * time.Second
 )
 
 // ErrHelp is returned by Load when the user passes --help or -h.
@@ -91,13 +90,11 @@ func Default() Config {
 			Addr:            DefaultAddr,
 			CompressEnabled: true,
 		},
-		Metrics: MetricsConfig{
-			Enabled: true,
-			Addr:    DefaultMetricsAddr,
-		},
-		Tracer: TracerConfig{
-			ServiceName: DefaultTracerServiceName,
-			Endpoint:    DefaultTracerEndpoint,
+		OTel: OTelConfig{
+			ServiceName:    DefaultOTelService,
+			Protocol:       DefaultOTelProtocol,
+			Endpoint:       DefaultOTelEndpoint,
+			ExportInterval: DefaultOTelExportInterval,
 		},
 	}
 }
