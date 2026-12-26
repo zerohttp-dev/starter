@@ -27,6 +27,10 @@ type ServerConfig struct {
 	// when a reverse proxy or load balancer in front of the app already
 	// compresses responses.
 	CompressEnabled bool `mapstructure:"compress_enabled" flag:"compress-enabled" usage:"compress responses"`
+
+	// ShutdownTimeout is how long the server waits for in-flight requests to
+	// finish after shutdown starts.
+	ShutdownTimeout time.Duration `mapstructure:"shutdown_timeout" flag:"shutdown-timeout" usage:"shutdown timeout"`
 }
 
 // OTelConfig holds OpenTelemetry export settings shared by logs, metrics,
@@ -73,6 +77,7 @@ const AppName = "app"
 // Defaults.
 const (
 	DefaultAddr               = ":8080"
+	DefaultShutdownTimeout    = 30 * time.Second
 	DefaultOTelService        = AppName
 	DefaultOTelProtocol       = "grpc"
 	DefaultOTelEndpoint       = "localhost:4317"
@@ -89,6 +94,7 @@ func Default() Config {
 		Server: ServerConfig{
 			Addr:            DefaultAddr,
 			CompressEnabled: true,
+			ShutdownTimeout: DefaultShutdownTimeout,
 		},
 		OTel: OTelConfig{
 			ServiceName:    DefaultOTelService,
@@ -120,6 +126,9 @@ func Load() (Config, error) {
 	}
 	if err := loader.Unmarshal(&cfg); err != nil {
 		return Config{}, err
+	}
+	if cfg.Server.ShutdownTimeout <= 0 {
+		return Config{}, fmt.Errorf("server.shutdown_timeout must be positive")
 	}
 
 	return cfg, nil
