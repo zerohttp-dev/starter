@@ -182,4 +182,4 @@ make run      # run the API
 
 ## License
 
-[MIT](LICENSE)
+MIT License - see [LICENSE](LICENSE) for details.
