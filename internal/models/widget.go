@@ -29,13 +29,13 @@ type WidgetCreateRequest struct {
 
 // WidgetUpdateRequest is the body of PATCH /api/widgets/{id}.
 type WidgetUpdateRequest struct {
-	ID   string  `path:"id" validate:"required"`
-	Name *string `json:"name" validate:"omitempty,min=1,max=80"`
+	ID   string  `path:"id" json:"-" validate:"required"`
+	Name *string `json:"name" validate:"min=1,max=80"`
 }
 
 // WidgetPathRequest is the request for routes addressing a single widget.
 type WidgetPathRequest struct {
-	ID string `path:"id" validate:"required"`
+	ID string `path:"id" json:"-" validate:"required"`
 }
 
 // WidgetsListRequest is the query for GET /api/widgets.

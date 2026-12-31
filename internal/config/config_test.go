@@ -324,6 +324,27 @@ func TestLoadRejectsNonPositiveMaxRequestBodyBytes(t *testing.T) {
 	}
 }
 
+func TestLoadRejectsEmptyBindAddr(t *testing.T) {
+	dir := isolate(t)
+	writeConfig(t, dir, "config.toml", "[server]\nbind_addr = \"   \"\n")
+	withArgs(t)
+
+	_, err := Load()
+	if err == nil || !strings.Contains(err.Error(), "bind_addr") {
+		t.Fatalf("Load error = %v, want bind_addr error", err)
+	}
+}
+
+func TestLoadRejectsPprofPasswordFlag(t *testing.T) {
+	isolate(t)
+	withArgs(t, "--pprof-password=secret")
+
+	_, err := Load()
+	if err == nil || !strings.Contains(err.Error(), "unknown flag") {
+		t.Fatalf("Load error = %v, want unknown flag error", err)
+	}
+}
+
 func TestLoadRejectsNonTOMLFile(t *testing.T) {
 	isolate(t)
 	withArgs(t, "--config", "config.json")

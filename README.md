@@ -84,10 +84,12 @@ APP_SERVER_BIND_ADDR=127.0.0.1:8080 go run ./cmd/api --otel-enabled=true --otel-
 | `APP_OTEL_INSECURE` / `--otel-insecure` | `false` | Disable TLS for the collector |
 | `APP_PPROF_ENABLED` / `--pprof-enabled` | `false` | Expose `/debug/pprof` |
 | `APP_PPROF_USERNAME` / `--pprof-username` | none | pprof basic auth username |
-| `APP_PPROF_PASSWORD` / `--pprof-password` | none | pprof basic auth password; generated passwords are not logged |
+| `APP_PPROF_PASSWORD` | none | pprof basic auth password; generated passwords are not logged |
 
 Flags accept both `--flag value` and `--flag=value` forms; booleans are
-enabled with `--flag` and disabled with `--flag=false`.
+enabled with `--flag` and disabled with `--flag=false`. The pprof password is
+a secret and is accepted only from the config file or `APP_PPROF_PASSWORD`,
+never as a command-line flag.
 
 When pprof is enabled, basic auth is on by default. If `pprof.username` and
 `pprof.password` are unset, a random password is generated but never logged,

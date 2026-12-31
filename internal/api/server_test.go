@@ -107,6 +107,67 @@ func TestRequestBodySizeLimitIsConfigurable(t *testing.T) {
 	if w.Code != http.StatusCreated {
 		t.Errorf("status with 1 KiB limit = %d, want 201", w.Code)
 	}
+
+	cfg = testConfig()
+	cfg.Server.MaxRequestBodyBytes = 2 << 20
+	h := newServer(t, cfg, api.Options{})
+	large := `{"name":"` + strings.Repeat("a", 1<<20+1) + `"}`
+	req := zhtest.NewRequest(http.MethodPost, "/api/widgets").
+		WithBytes([]byte(large)).
+		WithHeader("Content-Type", "application/json")
+	w = zhtest.Serve(h, req.Build())
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Errorf("status with 2 MiB limit = %d, want 422 (body above 1 MiB reached validation)", w.Code)
+	}
+}
+
+func TestWidgetUpdateRejectsEmptyName(t *testing.T) {
+	h := newServer(t, testConfig(), api.Options{})
+	created := serve(t, h, http.MethodPost, "/api/widgets", map[string]string{"name": "Cog"})
+	if created.Code != http.StatusCreated {
+		t.Fatalf("create status = %d body = %s", created.Code, created.Body.String())
+	}
+	widget := struct {
+		ID string `json:"id"`
+	}{}
+	if err := json.Unmarshal(created.Body.Bytes(), &widget); err != nil {
+		t.Fatalf("decode created widget: %v", err)
+	}
+	rec := serve(t, h, http.MethodPatch, "/api/widgets/"+widget.ID, map[string]string{"name": ""})
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("patch empty name status = %d, want 422 (body %s)", rec.Code, rec.Body.String())
+	}
+}
+
+func TestPathOnlyRequestIgnoresBody(t *testing.T) {
+	h := newServer(t, testConfig(), api.Options{})
+	created := serve(t, h, http.MethodPost, "/api/widgets", map[string]string{"name": "Cog"})
+	if created.Code != http.StatusCreated {
+		t.Fatalf("create status = %d body = %s", created.Code, created.Body.String())
+	}
+	widget := struct {
+		ID string `json:"id"`
+	}{}
+	if err := json.Unmarshal(created.Body.Bytes(), &widget); err != nil {
+		t.Fatalf("decode created widget: %v", err)
+	}
+	rec := serve(t, h, http.MethodDelete, "/api/widgets/"+widget.ID, map[string]string{"reason": "test"})
+	if rec.Code != http.StatusNoContent {
+		t.Errorf("delete with body status = %d, want 204 (body %s)", rec.Code, rec.Body.String())
+	}
+}
+
+func TestNewValidatesConfig(t *testing.T) {
+	cfg := testConfig()
+	cfg.Server.BindAddr = "   "
+	if _, err := api.New(cfg, api.Options{}); err == nil {
+		t.Fatal("api.New accepted empty bind address")
+	}
+	cfg = testConfig()
+	cfg.Server.MaxRequestBodyBytes = 0
+	if _, err := api.New(cfg, api.Options{}); err == nil {
+		t.Fatal("api.New accepted non-positive request body limit")
+	}
 }
 
 func TestCompressionCanBeDisabled(t *testing.T) {

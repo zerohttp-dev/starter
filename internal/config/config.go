@@ -4,6 +4,7 @@ package config
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	zcconfig "go.zerohttp.dev/config/v2"
@@ -68,8 +69,10 @@ type PprofConfig struct {
 	Username string `mapstructure:"username" flag:"pprof-username" usage:"pprof basic auth username"`
 
 	// Password is the basic auth password for the profiling endpoints. The
-	// auto-generated password is never logged, so set this to access pprof.
-	Password string `mapstructure:"password" flag:"pprof-password" usage:"pprof basic auth password"`
+	// auto-generated password is never logged, so set this to access pprof. It
+	// is supplied only through the config file or APP_PPROF_PASSWORD so it
+	// never appears in process arguments.
+	Password string `mapstructure:"password" flag:"-"`
 }
 
 // AppName is the application name. Change it here when renaming the app; it
@@ -132,12 +135,24 @@ func Load() (Config, error) {
 	if err := loader.Unmarshal(&cfg); err != nil {
 		return Config{}, err
 	}
-	if cfg.Server.MaxRequestBodyBytes <= 0 {
-		return Config{}, fmt.Errorf("server.max_request_body_bytes must be positive")
-	}
-	if cfg.Server.ShutdownTimeout <= 0 {
-		return Config{}, fmt.Errorf("server.shutdown_timeout must be positive")
+	cfg.Server.BindAddr = strings.TrimSpace(cfg.Server.BindAddr)
+	if err := cfg.Validate(); err != nil {
+		return Config{}, err
 	}
 
 	return cfg, nil
+}
+
+// Validate reports whether the configuration values are usable.
+func (c Config) Validate() error {
+	if strings.TrimSpace(c.Server.BindAddr) == "" {
+		return fmt.Errorf("server.bind_addr must not be empty")
+	}
+	if c.Server.MaxRequestBodyBytes <= 0 {
+		return fmt.Errorf("server.max_request_body_bytes must be positive")
+	}
+	if c.Server.ShutdownTimeout <= 0 {
+		return fmt.Errorf("server.shutdown_timeout must be positive")
+	}
+	return nil
 }
