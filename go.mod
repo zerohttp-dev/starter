@@ -4,9 +4,9 @@ go 1.27.0
 
 require (
 	go.opentelemetry.io/proto/otlp v1.12.0
-	go.zerohttp.dev/config/v2 v2.0.0
+	go.zerohttp.dev/config/v2 v2.0.1
 	go.zerohttp.dev/contrib/observability/otel/v2 v2.0.0
-	go.zerohttp.dev/zerohttp/v2 v2.11.0
+	go.zerohttp.dev/zerohttp/v2 v2.11.1
 	google.golang.org/grpc v1.86.0
 )
 
@@ -16,7 +16,7 @@ require (
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
-	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
+	github.com/go-viper/mapstructure/v2 v2.6.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 // indirect
 	github.com/pelletier/go-toml/v2 v2.4.3 // indirect

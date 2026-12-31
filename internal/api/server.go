@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	zh "go.zerohttp.dev/zerohttp/v2"
 	"go.zerohttp.dev/zerohttp/v2/healthcheck"
 	"go.zerohttp.dev/zerohttp/v2/metrics"
 	"go.zerohttp.dev/zerohttp/v2/middleware/compress"
-	"go.zerohttp.dev/zerohttp/v2/middleware/requestbodysize"
 	"go.zerohttp.dev/zerohttp/v2/middleware/tracer"
 	"go.zerohttp.dev/zerohttp/v2/openapi"
 	"go.zerohttp.dev/zerohttp/v2/pprof"
@@ -42,6 +42,9 @@ type Options struct {
 // New builds the application server. It returns an error if the OpenAPI
 // document cannot be collected from the registered routes.
 func New(cfg config.Config, opts Options) (*zh.Server, error) {
+	if err := cfg.Validate(); err != nil {
+		return nil, fmt.Errorf("api: invalid config: %w", err)
+	}
 	if cfg.Pprof.Enabled && (cfg.Pprof.Username == "") != (cfg.Pprof.Password == "") {
 		return nil, errors.New("api: pprof username and password must be set together")
 	}
@@ -55,9 +58,13 @@ func New(cfg config.Config, opts Options) (*zh.Server, error) {
 	}
 
 	appCfg := zh.Config{
-		HTTP:    zh.HTTPConfig{Addr: cfg.Server.BindAddr},
+		HTTP:    zh.HTTPConfig{Addr: strings.TrimSpace(cfg.Server.BindAddr)},
 		Metrics: metricsCfg,
 	}
+	// Request body limits run through zerohttp's built-in middleware. Adding a
+	// second requestbodysize middleware with app.Use would sit inside the
+	// built-in 1 MiB limiter and silently cap larger configured limits.
+	appCfg.RequestBodySize.MaxBytes = cfg.Server.MaxRequestBodyBytes
 	if opts.Logger != nil {
 		appCfg.Logger = opts.Logger
 	}
@@ -70,9 +77,6 @@ func New(cfg config.Config, opts Options) (*zh.Server, error) {
 	if cfg.Server.CompressEnabled {
 		app.Use(compress.New())
 	}
-	// Cap request bodies before they reach a handler. JSON payloads in this
-	// API are small; the limit is configurable via server.max_request_body_bytes.
-	app.Use(requestbodysize.New(requestbodysize.Config{MaxBytes: cfg.Server.MaxRequestBodyBytes}))
 
 	data := opts.DataStore
 	if data == nil {
